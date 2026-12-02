@@ -106,10 +106,10 @@ async function buildEmbed() {
                 const players = info.currentPlayers >= 0 ? `${info.currentPlayers}/${info.maxPlayers}` : '-';
                 const version = info.version || '-';
                 const port = getPort(inst) ?? '-';
-                const address = peerIp ? `Address: \`${peerIp}:${port}\`` : `Port: ${port}`;
+                const IP = peerIp ? `IP: \`${peerIp}:${port}\`` : `Port: ${port}`;
                 return {
                     name: alias,
-                    value: `${status}\nVersion: ${version}\nPlayers: ${players}\n${address}`,
+                    value: `${status}\nVersion: ${version}\nPlayers: ${players}\n${IP}`,
                     inline: true,
                 };
             } catch {
