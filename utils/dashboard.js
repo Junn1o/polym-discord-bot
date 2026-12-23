@@ -1,10 +1,13 @@
 // utils/dashboard.js
+const fs = require('node:fs');
+const path = require('node:path');
 const {
     ActionRowBuilder,
     ButtonBuilder,
     ButtonStyle,
     EmbedBuilder,
     MessageFlags,
+    RESTJSONErrorCodes,
     StringSelectMenuBuilder,
 } = require('discord.js');
 const { loadAliases } = require('./aliases');
@@ -15,6 +18,7 @@ const { scheduleReplyDelete } = require('./autoDelete');
 const { recordCommand, getHistory } = require('./history');
 
 const PREFIX = 'dashboard';
+const MESSAGES_PATH = path.join(__dirname, '..', 'data', 'dashboard-messages.json');
 const ACTIONS = [
     { command: 'start', label: 'Start', style: ButtonStyle.Success },
     { command: 'stop', label: 'Stop', style: ButtonStyle.Secondary },
@@ -233,8 +237,29 @@ async function handleDashboardInteraction(interaction) {
     return true;
 }
 
+function loadMessageIds() {
+    if (!fs.existsSync(MESSAGES_PATH)) return {};
+    return JSON.parse(fs.readFileSync(MESSAGES_PATH, 'utf8'));
+}
+
+function saveMessageId(channelId, messageId) {
+    const ids = loadMessageIds();
+    if (ids[channelId] === messageId) return;
+    ids[channelId] = messageId;
+    fs.mkdirSync(path.dirname(MESSAGES_PATH), { recursive: true });
+    fs.writeFileSync(MESSAGES_PATH, JSON.stringify(ids, null, 2));
+}
+
 async function findExistingMessage(channel, botId) {
-    const messages = await channel.messages.fetch({ limit: 20 });
+    const savedId = loadMessageIds()[channel.id];
+    if (savedId) {
+        try {
+            return await channel.messages.fetch(savedId);
+        } catch (err) {
+            if (err.code !== RESTJSONErrorCodes.UnknownMessage) throw err;
+        }
+    }
+    const messages = await channel.messages.fetch({ limit: 100 });
     return messages.find(m => m.author.id === botId && m.embeds[0]?.title === 'Server Dashboard');
 }
 
@@ -273,12 +298,7 @@ async function startDashboard(client) {
     const channels = await resolveChannels(client, channelIds);
     if (channels.length === 0) return;
 
-    const targets = await Promise.all(
-        channels.map(async channel => ({
-            channel,
-            message: await findExistingMessage(channel, client.user.id).catch(() => null),
-        }))
-    );
+    const targets = channels.map(channel => ({ channel, message: null }));
     const interval = Number(process.env.DASHBOARD_INTERVAL_MS) || 60_000;
 
     const update = async () => {
@@ -295,11 +315,16 @@ async function startDashboard(client) {
         await Promise.all(
             targets.map(async target => {
                 try {
+                    target.message ??= await findExistingMessage(target.channel, client.user.id);
                     if (target.message) {
                         // Message may have been deleted manually; fall back to posting a new one.
-                        target.message = await target.message.edit(payload).catch(() => null);
+                        target.message = await target.message.edit(payload).catch(err => {
+                            if (err.code !== RESTJSONErrorCodes.UnknownMessage) throw err;
+                            return null;
+                        });
                     }
                     if (!target.message) target.message = await target.channel.send(payload);
+                    saveMessageId(target.channel.id, target.message.id);
                 } catch (err) {
                     console.error(`Dashboard update failed in channel ${target.channel.id}:`, err);
                 }
