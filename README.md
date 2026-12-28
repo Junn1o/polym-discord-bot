@@ -52,6 +52,8 @@ Copy `env.example` to `.env` and fill in the values. Array values are JSON strin
 | `NETBIRD_SERVER_PEER` | NetBird peer ID of the host running the MCSManager daemon |
 | `NETBIRD_CONTAINER` | NetBird server container name, default `netbird-server` |
 | `NETBIRD_CONFIG` | Config path inside that container, default `/etc/netbird/config.yaml` |
+| `PC_CONTROL_URL` | URL of the `pc-control` Cloudflare Worker, optional |
+| `PC_CONTROL_PASSWORD` | Panel password of that Worker (`PANEL_PASSWORD`), optional. Keep it in single quotes |
 | `DOCKER_GID` | GID of `/var/run/docker.sock` on the host, default `999` |
 
 Server aliases are read from `aliases.json` (see `aliases.json.example`).
@@ -64,6 +66,10 @@ The dashboard is posted in each channel from `DASHBOARD_CHANNEL_IDS` and refresh
 - **Port** is the first TCP port in `allocatedPorts` (Docker instances), falling back to `pingConfig.port`.
 - **NetBird IP** is fetched once at startup via `GET /api/peers/{NETBIRD_SERVER_PEER}` and then cached, since a peer's NetBird IP is static. If the first request fails, it is retried on the next refresh. Restart the bot if the peer's IP changes. Without it, only the port is shown.
 - Server control buttons are restricted to bot admins (`ALLOWED_USER_IDS` / `ALLOWED_ROLE_IDS`).
+
+## PC shutdown
+
+The **Tắt PC** button appears on the Server Dashboard when `PC_CONTROL_URL` and `PC_CONTROL_PASSWORD` are set. Only bot admins can use it, and it asks for confirmation. The bot calls `POST /api/press` on the `pc-control` Worker, which presses the PC's power button for 1 second.
 
 ## NetBird accounts
 

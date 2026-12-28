@@ -16,6 +16,7 @@ const { buildNetbirdButtons, isNetbirdEnabled } = require('./netbirdDashboard');
 const { getPeerIp, getContainerStatus } = require('./netbird');
 const { scheduleReplyDelete } = require('./autoDelete');
 const { recordCommand, getHistory } = require('./history');
+const { isPcControlEnabled, shutdownPc } = require('./pcControl');
 
 const PREFIX = 'dashboard';
 const MESSAGES_PATH = path.join(__dirname, '..', 'data', 'dashboard-messages.json');
@@ -149,7 +150,10 @@ function buildComponents() {
         new ActionRowBuilder().addComponents(
             new ButtonBuilder().setCustomId(`${PREFIX}:refresh`).setLabel('Refresh').setStyle(ButtonStyle.Secondary),
             new ButtonBuilder().setCustomId(`${PREFIX}:history`).setLabel('History').setStyle(ButtonStyle.Secondary),
-            ...buildNetbirdButtons()
+            ...buildNetbirdButtons(),
+            ...(isPcControlEnabled()
+                ? [new ButtonBuilder().setCustomId(`${PREFIX}:pc-off`).setLabel('Tắt PC').setStyle(ButtonStyle.Danger)]
+                : [])
         )
     );
     return rows;
@@ -202,6 +206,38 @@ async function handleDashboardInteraction(interaction) {
             allowedMentions: { parse: [] },
         });
         scheduleReplyDelete(interaction);
+        return true;
+    }
+
+    if (action === 'pc-off') {
+        await interaction.reply({
+            content: '⚠️ **Tắt PC?** Tất cả server, VPN và bot sẽ dừng. Bot không thể bật lại PC.',
+            components: [
+                new ActionRowBuilder().addComponents(
+                    new ButtonBuilder()
+                        .setCustomId(`${PREFIX}:pc-off-confirm`)
+                        .setLabel('Xác nhận tắt PC')
+                        .setStyle(ButtonStyle.Danger)
+                ),
+            ],
+            flags: MessageFlags.Ephemeral,
+        });
+        scheduleReplyDelete(interaction);
+        return true;
+    }
+
+    if (action === 'pc-off-confirm') {
+        // Remove the button first so a double click cannot press the power button twice.
+        await interaction.update({ content: 'Đang gửi lệnh tắt PC...', components: [] });
+        recordCommand(interaction, 'shutdown-pc', null, 'dashboard');
+        console.log(`PC shutdown requested by ${interaction.user.id}`);
+        try {
+            await shutdownPc();
+            await interaction.editReply('Đã gửi lệnh tắt PC.');
+        } catch (err) {
+            console.error('PC shutdown failed:', err);
+            await interaction.editReply(`Tắt PC thất bại: ${err.message}`);
+        }
         return true;
     }
 
